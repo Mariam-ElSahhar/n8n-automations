@@ -1,0 +1,558 @@
+{
+  "name": "Calendar Counter",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Calendar Counter",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Week or Month?",
+              "fieldType": "radio",
+              "defaultValue": "Week",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Week"
+                  },
+                  {
+                    "option": "Month"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Week/Month of",
+              "fieldType": "date",
+              "defaultValue": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -512,
+        -272
+      ],
+      "id": "1ca51c22-395c-4cb2-8e3d-04b43d62b899",
+      "name": "RequestDate",
+      "webhookId": "65b8c20e-8b0a-49fb-8f26-2f5c4b80c719",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "45121442-2884-4d5a-92b9-97c2d9e2991c",
+              "leftValue": "={{ $json.start.dateTime }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        384,
+        -368
+      ],
+      "id": "6f46a501-58c9-4567-89b4-c3099b187440",
+      "name": "RemoveAllDayEvents"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "159f9907-bc90-46bd-bcd2-e44e0aae0886",
+              "name": "title",
+              "value": "={{ $json.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "b88a1193-e723-4f08-843d-9d8a19c2c894",
+              "name": "color",
+              "value": "={{ $json.colorId ?? 'default' }}",
+              "type": "string"
+            },
+            {
+              "id": "bd21057d-eb30-40cf-a726-aa70563ac07a",
+              "name": "hours",
+              "value": "={{ DateTime.fromISO($json.end.dateTime).diff(DateTime.fromISO($json.start.dateTime), 'minutes').minutes / 60 }}",
+              "type": "number"
+            },
+            {
+              "id": "42a5c326-0eed-46a9-9b5b-9af7130af941",
+              "name": "eventLabelId",
+              "value": "={{ $json.eventLabelId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        608,
+        -368
+      ],
+      "id": "21d07119-1845-4809-a0aa-59a4ed67e2f1",
+      "name": "TrimData"
+    },
+    {
+      "parameters": {
+        "fieldsToSummarize": {
+          "values": [
+            {
+              "aggregation": "sum",
+              "field": "hours"
+            }
+          ]
+        },
+        "fieldsToSplitBy": "eventLabelId",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1.1,
+      "position": [
+        832,
+        -368
+      ],
+      "id": "f15f9b44-8d21-42ec-a1dc-f919546db4ec",
+      "name": "SummarizeEvents"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "035f5a37-cc19-45b8-8ef3-5ce2df95f769",
+              "name": "rangeStart",
+              "value": "={{ DateTime.fromISO($json['Week/Month of'] || $now.toISODate()).startOf($json['Week or Month?'].toLowerCase()).toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "354fad83-c0cd-4c63-8c9b-1282f3f4c5c5",
+              "name": "rangeEnd",
+              "value": "={{ DateTime.min(DateTime.fromISO($json['Week/Month of'] || $now.toISODate()).startOf($json['Week or Month?'].toLowerCase()).plus({ [$json['Week or Month?'].toLowerCase() + 's']: 1 }), $now).toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "bfcda2e6-7be8-4da2-b182-785eb9709f49",
+              "name": "period",
+              "value": "={{ $json[\"Week or Month?\"].toLowerCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -288,
+        -368
+      ],
+      "id": "7e45ed6d-3e4f-4f35-8a79-8be9e1b07416",
+      "name": "SetDateRange"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeMin",
+              "value": "={{ $('SetDateRange').first().json.rangeStart }}"
+            },
+            {
+              "name": "timeMax",
+              "value": "={{ $('SetDateRange').first().json.rangeEnd }}"
+            },
+            {
+              "name": "singleEvents",
+              "value": "true"
+            },
+            {
+              "name": "eventLabelVersion",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -64,
+        -368
+      ],
+      "id": "ca27d6ec-5c64-48ce-b588-3dd6061082e5",
+      "name": "GetEvents",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "wIVc7DBSjvW2E5EU",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        608,
+        -176
+      ],
+      "id": "1c83cf2e-df24-4fb0-a990-ab32cba7e26d",
+      "name": "GetLabels",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "wIVc7DBSjvW2E5EU",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "={{ $('SetDateRange').item.json.period === 'month'\n  ? 'Month of ' + DateTime.fromISO($('SetDateRange').item.json.rangeStart).toFormat('MMMM yyyy')\n  : 'Week of ' + DateTime.fromISO($('SetDateRange').item.json.rangeStart).toFormat('d MMM yyyy') }}",
+        "completionMessage": "=<img width=\"100%\" src=\"https://quickchart.io/chart?v=4&w=500&h=300&c={{ encodeURIComponent(JSON.stringify({\n  type: 'bar',\n  data: {\n    labels: $json.data.map(r => r.name ?? 'Unlabelled'),\n    datasets: [{ data: $json.data.map(r => +r.sum_hours.toFixed(1)), backgroundColor: $json.data.map(r => r.backgroundColor ?? '#cccccc') }]\n  },\n  options: { plugins: { legend: { display: false } } }\n})) }}\" />",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        1952,
+        -272
+      ],
+      "id": "30155d97-f9c1-4a26-99e0-f328774959e1",
+      "name": "DisplaySummary",
+      "webhookId": "f565df97-9122-4a94-9894-bd3201f2b5c6"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1728,
+        -272
+      ],
+      "id": "ecb8db57-1f48-4cd2-b485-e2e64038bac1",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "sum_hours",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -272
+      ],
+      "id": "9e2d9746-10f9-4dfa-812a-3a3cef9fb8dd",
+      "name": "SortByHour"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "labelProperties.eventLabels",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        832,
+        -176
+      ],
+      "id": "7e9a2b7f-a8cd-4562-a7b2-2b5883400878",
+      "name": "SplitLabels"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "advanced": true,
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "eventLabelId",
+              "field2": "id"
+            }
+          ]
+        },
+        "joinMode": "enrichInput1",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1056,
+        -272
+      ],
+      "id": "2b6e81f0-d1b6-43df-a069-9f70be625dcd",
+      "name": "MapColorstoLabels"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        -368
+      ],
+      "id": "0810f76d-52ac-4cb5-9d59-072ca07907fd",
+      "name": "SplitEvents"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "47ccb4fd-eec0-4085-a65d-2cd14d55fb34",
+              "name": "name",
+              "value": "={{ $json.name || 'Default' }}",
+              "type": "string"
+            },
+            {
+              "id": "81166735-5121-4c2e-8205-db7835b20219",
+              "name": "backgroundColor",
+              "value": "={{ $json.backgroundColor || '#b39ddb' }}",
+              "type": "string"
+            },
+            {
+              "id": "a20d7346-4ffe-483c-a21d-ed9f98b1f3ae",
+              "name": "sum_hours",
+              "value": "={{ $json.sum_hours }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1280,
+        -272
+      ],
+      "id": "21869444-41ca-44a2-a778-a826978424d4",
+      "name": "LabelDefault"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "RequestDate": {
+      "main": [
+        [
+          {
+            "node": "GetLabels",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SetDateRange",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RemoveAllDayEvents": {
+      "main": [
+        [
+          {
+            "node": "TrimData",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TrimData": {
+      "main": [
+        [
+          {
+            "node": "SummarizeEvents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeEvents": {
+      "main": [
+        [
+          {
+            "node": "MapColorstoLabels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SetDateRange": {
+      "main": [
+        [
+          {
+            "node": "GetEvents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetEvents": {
+      "main": [
+        [
+          {
+            "node": "SplitEvents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetLabels": {
+      "main": [
+        [
+          {
+            "node": "SplitLabels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "DisplaySummary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DisplaySummary": {
+      "main": [
+        []
+      ]
+    },
+    "SortByHour": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitLabels": {
+      "main": [
+        [
+          {
+            "node": "MapColorstoLabels",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "MapColorstoLabels": {
+      "main": [
+        [
+          {
+            "node": "LabelDefault",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitEvents": {
+      "main": [
+        [
+          {
+            "node": "RemoveAllDayEvents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LabelDefault": {
+      "main": [
+        [
+          {
+            "node": "SortByHour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "cc6edc8f-3a17-42bf-8eaa-acc97bbfdd2e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ed09ec00c7e74a9cdf28fce71e4309461f83b15564c8bb05adb4bd549c83d143"
+  },
+  "nodeGroups": [],
+  "id": "DQZXEI9zlyGFDQHD",
+  "tags": [
+    {
+      "updatedAt": "2026-12-13T16:40:18.604Z",
+      "createdAt": "2026-12-13T16:40:18.604Z",
+      "id": "ljsXDWDR6REekMGT",
+      "name": "practice"
+    }
+  ]
+}
